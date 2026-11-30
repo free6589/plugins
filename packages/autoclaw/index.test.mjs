@@ -265,7 +265,9 @@ test("DeepSeek Harness is masked everywhere in system, not only its identity lin
 })
 
 test("a lowercase glm powered-by sentence comes out in the GLM form the gateway takes", () => {
-  expect(unflagged("You are a coding agent powered by the glm-5.3-flash model.")).toBe("You are a coding agent powered by the GLM-5.3-flash model.")
+  // the coding-agent sentence is neutralized whole, GLM name or not (12-01:
+  // the GLM-cased form of it was a 406, "Current model: …" a 200)
+  expect(unflagged("You are a coding agent powered by the glm-5.3-flash model.")).toBe("Current model: glm-5.3-flash.")
   expect(unflagged("Powered by the glm-4.5-air[1m] model, you help.")).toBe("Powered by the GLM-4.5-air model, you help.")
   // the reporter's other sentence was already rewritten before #924
   expect(unflagged("You are powered by the model glm-5.3-flash.")).toBe("You are powered by the GLM-5.3-flash model.")
@@ -278,6 +280,37 @@ test("a lowercase glm powered-by sentence comes out in the GLM form the gateway 
     "const m = 'glm-5.3-flash' // the glm-5.3 model",
     "built by the glm-5.3-flash model.",
   ]) expect(unflagged(t)).toBe(t)
+})
+
+// A harness's preset opens "You are a coding agent powered by the <model>
+// model." after its identity line — dsh's own preset, and a fork that
+// renames the harness (agent2api's DSH build) puts its model path there.
+// The gateway 406s the sentence itself, not a product name in it: on 12-01
+// the CN gateway answered 406 for "…powered by the glm-5.3-flash-thinking:free
+// model." and for the GLM-cased "…powered by the GLM-5.3-flash model." alike,
+// and 200 for "Current model: glm-5.3-flash-thinking:free." So every model,
+// GLM or not, is neutralized to "Current model: <model>." as Factory's dsh
+// handling does. Only the line at a line's start: the model name is not an
+// agent identity and stays.
+test("a harness's coding-agent model line is neutralized, not refused", () => {
+  const dshModel = "You are a coding agent powered by the agent2api/deepseek-v4.1-flash model."
+  expect(unflagged(dshModel)).toBe("Current model: agent2api/deepseek-v4.1-flash.")
+  expect(unflagged(dshModel)).not.toMatch(/coding agent powered by/i)
+  // the model name itself survives: it is a model, not an agent
+  expect(unflagged(dshModel)).toContain("agent2api/deepseek-v4.1-flash")
+  // only the line at a line's start changes; mid-line and user's own words stay
+  expect(unflagged("Intro.\n" + dshModel + "\nOutro.")).toBe("Intro.\nCurrent model: agent2api/deepseek-v4.1-flash.\nOutro.")
+  expect(unflagged("Explain: You are a coding agent powered by the x model.")).toBe("Explain: You are a coding agent powered by the x model.")
+  expect(unflagged("Keep this. " + dshModel)).toBe("Keep this. " + dshModel)
+  // a GLM name takes the same neutral form: its casing is not what the
+  // gateway refuses, the sentence is
+  expect(unflagged("You are a coding agent powered by the glm-5.3-flash model.")).toBe("Current model: glm-5.3-flash.")
+  expect(unflagged("You are a coding agent powered by the GLM-5.3-flash model.")).toBe("Current model: GLM-5.3-flash.")
+  // a model id the GLM rules don't take (":free" after the version) used to
+  // fall between the two rules and go out untouched
+  expect(unflagged("You are a coding agent powered by the glm-5.3-flash-thinking:free model.")).toBe("Current model: glm-5.3-flash-thinking:free.")
+  // the same text in, the same text out: a cached prompt prefix stays put
+  expect(unflagged(unflagged(dshModel))).toBe(unflagged(dshModel))
 })
 
 test("the loader masks DeepSeek Harness in system and developer text only, on both gateways", async () => {
@@ -453,7 +486,8 @@ test("a system prompt carrying every known line at once comes out clean in one p
     ["You are an AI agent powered by DeepSeek Harness.", "You are an AI agent powered by a local coding harness."],
     ["You are an AI agent, powered by DeepSeek Harness.", "You are an AI agent powered by a local coding harness."],
     ["The runtime context names the DeepSeek Harness implementation checkout.", "The runtime context names the DeepSeek implementation checkout."],
-    ["You are a coding agent powered by the glm-5.3-flash model.", "You are a coding agent powered by the GLM-5.3-flash model."],
+    ["You are a coding agent powered by the glm-5.3-flash model.", "Current model: glm-5.3-flash."],
+    ["You are a coding agent powered by the agent2api/deepseek-v4.1-flash model.", "Current model: agent2api/deepseek-v4.1-flash."],
     ["You are Codex, OpenAI's coding agent.", "You are the Codex agent, OpenAI's coding agent."],
     ["Codex CLI is the tool you run.", "Codex command-line tool is the tool you run."],
     ["You are opencode, an AI coding agent.", "You are the opencode agent, an AI coding agent."],

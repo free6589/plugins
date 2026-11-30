@@ -104,6 +104,25 @@ const FLAGGED = [
   // subagents, only an article goes in front of the name.
   [/an agent for ZCode/gi, "an agent for the ZCode"],
   [/operating inside pi, a coding agent harness/gi, "operating inside the pi coding agent harness"],
+  // A harness's preset opens its system prompt with "You are a coding agent
+  // powered by the <model> model." after the identity line — dsh's own preset,
+  // the line it writes for whichever model the client asked for, and a fork
+  // that renames the harness puts its model path there.
+  // The sentence is the fingerprint, not the model name: on 12-01 the CN
+  // gateway answered 406 for "…powered by the glm-5.3-flash-thinking:free
+  // model." and for the GLM-cased "…powered by the GLM-5.3-flash model."
+  // alike, and 200 for "Current model: glm-5.3-flash-thinking:free." — so the
+  // line is neutralized whole, as Factory's dsh handling does, and the model
+  // name itself stays (it is an id, not an agent's identity).
+  //
+  // This runs before the GLM rules below: those once claimed this sentence
+  // for GLM models and rewrote only "powered by the glm-<x> model" to
+  // "powered by the GLM-<x> model", which the same gateway still refuses.
+  // A model id with a suffix the GLM rules don't take (":free", anything after
+  // the version) fell between the two and went out untouched (the 406 above).
+  // Only a line standing on its own is touched: a quote or a mid-line mention
+  // is left as it is.
+  [/(^|\n)You are a coding agent powered by the ([^\n]+?) model\.(?=\n|$)/gi, "$1Current model: $2."],
   // ZCode's opening line is "This conversation is powered by GLM-<version>";
   // the CN gateway refuses that wording with any GLM version, in any case,
   // anywhere (#466: WorkBuddy renders it for a custom GLM model). On 11-03
@@ -115,12 +134,11 @@ const FLAGGED = [
   // 4.6-turbo") is not one the gateway has been seen to refuse.
   [/This conversation is powered by GLM-([\w-]+(?:\.[\w-]+)*)/gi, "This conversation is powered by the GLM-$1 model"],
   [/(powered by )the model GLM-([\w-]+(?:\.[\w-]+)*)(\s*\[[\w-]+\])?/gi, "$1the GLM-$2 model"],
-  // #924: "You are a coding agent powered by the glm-5.3-flash model." (a
-  // lowercase name, the version before "model") was reported refused; the
-  // form the two rules above write, "powered by the GLM-5.3-flash model",
-  // is the one probed to pass on 11-03. So every "powered by the glm-<x>
-  // model" sentence, in any case, comes out in that one form. Only that
-  // sentence: a glm-5.3 in a path, a model id or code elsewhere is left.
+  // #924: the "powered by the model glm-5.3-flash[1m]" shape (a lowercase
+  // name, the version before "model") was refused, and the form written here,
+  // "powered by the GLM-5.3-flash model", is the one probed to pass on 11-03.
+  // So it comes out in that one form, in any case. Only that sentence: a
+  // glm-5.3 in a path, a model id or code elsewhere is left.
   [/(powered by )the GLM-([\w-]+(?:\.[\w-]+)*)(\s*\[[\w-]+\])?(\s+model\b)/gi, "$1the GLM-$2$4"],
   // WorkBuddy's CLI template still opens "You are CodeBuddy Code." (#466);
   // "You are CodeBuddy" alone passes.
